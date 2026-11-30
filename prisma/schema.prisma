@@ -1,0 +1,210 @@
+// Схема інтернет-магазину електроніки (лаб. 1-6 + курсач)
+// CHECK-обмеження та часткові індекси винесені безпосередньо в SQL-міграції
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum role_name {
+  admin
+  courier
+  operator
+  manager
+}
+
+enum status_name {
+  confirmed
+  processing
+  shipped
+  delivered
+  cancelled
+  refunded
+}
+
+enum stock_status_name {
+  in_stock     @map("in stock")
+  out_of_stock @map("out of stock")
+  coming_soon  @map("coming soon")
+}
+
+enum methods {
+  by_card             @map("by card")
+  online
+  by_cash_on_delivery @map("by cash on delivery")
+}
+
+enum payment_status_name {
+  paid
+  not_paid @map("not paid")
+}
+
+model client {
+  client_id    Int       @id @default(autoincrement())
+  client_name  String    @db.VarChar(32)
+  last_name    String    @db.VarChar(32)
+  email        String    @unique @db.VarChar(255)
+  phone_number String?   @db.VarChar(20)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  deleted_at   DateTime? @db.Timestamptz(6)
+  address      address[]
+  review       review[]
+}
+
+model postal_location {
+  location_id Int       @id @default(autoincrement())
+  country     String    @db.VarChar(32)
+  city        String    @db.VarChar(32)
+  postal_code String    @db.VarChar(32)
+  address     address[]
+
+  @@unique([country, postal_code], map: "uq_postal_location")
+}
+
+model address {
+  address_id      Int             @id @default(autoincrement())
+  street          String          @db.VarChar(64)
+  location_id     Int
+  client_id       Int
+  postal_location postal_location @relation(fields: [location_id], references: [location_id], onDelete: Restrict, onUpdate: Cascade)
+  client          client          @relation(fields: [client_id], references: [client_id], onDelete: Restrict, onUpdate: Cascade)
+  orders          orders[]
+
+  @@index([client_id], map: "idx_address_client_id")
+}
+
+model worker {
+  worker_id             Int                     @id @default(autoincrement())
+  worker_role           role_name
+  first_name            String                  @db.VarChar(32)
+  last_name             String                  @db.VarChar(32)
+  phone_number          String?                 @unique @db.VarChar(13)
+  orders                orders[]
+  shipment              shipment[]
+  product_price_history product_price_history[]
+}
+
+model category {
+  category_id   Int       @id @default(autoincrement())
+  category_name String    @unique @db.VarChar(32)
+  description   String    @db.VarChar(255)
+  product       product[]
+}
+
+model product {
+  product_id            Int                     @id @default(autoincrement())
+  product_name          String
+  price                 Decimal                 @db.Decimal(10, 2)
+  quantity              Int
+  description           String                  @db.VarChar(255)
+  stock_status          stock_status_name
+  is_featured           Boolean                 @default(false)
+  category_id           Int
+  created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime                @default(now()) @updatedAt @db.Timestamptz(6)
+  category              category                @relation(fields: [category_id], references: [category_id], onDelete: Restrict, onUpdate: Cascade)
+  order_item            order_item[]
+  review                review[]
+  product_price_history product_price_history[]
+
+  @@index([category_id], map: "idx_product_category_id")
+}
+
+model orders {
+  order_id    Int         @id @default(autoincrement())
+  order_date  DateTime    @default(dbgenerated("CURRENT_DATE")) @db.Date
+  order_price Decimal     @db.Decimal(10, 2)
+  status      status_name @default(confirmed)
+  discount    Int         @default(0)
+  address_id  Int
+  worker_id   Int?
+  version     Int         @default(0)
+  created_at  DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
+  address     address     @relation(fields: [address_id], references: [address_id], onDelete: Restrict, onUpdate: Cascade)
+  worker      worker?     @relation(fields: [worker_id], references: [worker_id], onDelete: SetNull, onUpdate: Cascade)
+  order_item  order_item[]
+  payment     payment[]
+  shipment    shipment[]
+
+  @@index([status, order_date], map: "idx_orders_status_order_date")
+  @@index([address_id], map: "idx_orders_address_id")
+}
+
+model order_item {
+  order_item_id Int     @id @default(autoincrement())
+  quantity      Int
+  unit_price    Decimal @db.Decimal(10, 2)
+  order_id      Int
+  product_id    Int
+  orders        orders  @relation(fields: [order_id], references: [order_id], onDelete: Cascade, onUpdate: Cascade)
+  product       product @relation(fields: [product_id], references: [product_id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([order_id, product_id], map: "unique_order_item")
+  @@index([product_id], map: "idx_order_item_product_id")
+}
+
+model payment {
+  payment_id     Int                 @id @default(autoincrement())
+  payment_date   DateTime            @default(now()) @db.Timestamptz(6)
+  payment_method methods
+  payment_status payment_status_name
+  price          Decimal             @db.Decimal(10, 2)
+  order_id       Int
+  orders         orders              @relation(fields: [order_id], references: [order_id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([order_id], map: "idx_payment_order_id")
+}
+
+model carrier {
+  carrier_id   Int        @id @default(autoincrement())
+  carrier_name String     @unique @db.VarChar(64)
+  shipment     shipment[]
+}
+
+model shipment {
+  shipment_id     Int       @id @default(autoincrement())
+  tracking_number String?   @unique
+  shipment_status String    @default("processing") @db.VarChar(50)
+  shipping_date   DateTime? @db.Date
+  carrier_id      Int?
+  order_id        Int
+  worker_id       Int?
+  carrier         carrier?  @relation(fields: [carrier_id], references: [carrier_id], onDelete: SetNull, onUpdate: Cascade)
+  orders          orders    @relation(fields: [order_id], references: [order_id], onDelete: Restrict, onUpdate: Cascade)
+  worker          worker?   @relation(fields: [worker_id], references: [worker_id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([order_id], map: "idx_shipment_order_id")
+  @@index([worker_id, shipment_status], map: "idx_shipment_worker_status")
+}
+
+model review {
+  review_id  Int      @id @default(autoincrement())
+  rating     Int
+  comment    String?  @db.VarChar(500)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  product_id Int
+  client_id  Int
+  product    product  @relation(fields: [product_id], references: [product_id], onDelete: Cascade, onUpdate: Cascade)
+  client     client   @relation(fields: [client_id], references: [client_id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([product_id, client_id], map: "uq_review_product_client")
+}
+
+model product_price_history {
+  history_id Int      @id @default(autoincrement())
+  old_price  Decimal  @db.Decimal(10, 2)
+  new_price  Decimal  @db.Decimal(10, 2)
+  changed_at DateTime @default(now()) @db.Timestamptz(6)
+  product_id Int
+  changed_by Int?
+  product    product  @relation(fields: [product_id], references: [product_id], onDelete: Cascade, onUpdate: Cascade)
+  worker     worker?  @relation(fields: [changed_by], references: [worker_id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([product_id, changed_at], map: "idx_price_history_product")
+}
