@@ -1,0 +1,115 @@
+erDiagram
+    CLIENT ||--o{ ADDRESS : "має адреси"
+    POSTAL_LOCATION ||--o{ ADDRESS : "визначає місто й країну"
+    ADDRESS ||--o{ ORDERS : "адреса доставки"
+    WORKER |o--o{ ORDERS : "менеджер"
+    ORDERS ||--|{ ORDER_ITEM : "містить"
+    PRODUCT ||--o{ ORDER_ITEM : "входить до"
+    CATEGORY ||--o{ PRODUCT : "групує"
+    ORDERS ||--o{ PAYMENT : "оплачується"
+    ORDERS ||--o{ SHIPMENT : "відправляється"
+    CARRIER |o--o{ SHIPMENT : "перевозить"
+    WORKER |o--o{ SHIPMENT : "кур'єр"
+    PRODUCT ||--o{ REVIEW : "має відгуки"
+    CLIENT ||--o{ REVIEW : "пише"
+    PRODUCT ||--o{ PRODUCT_PRICE_HISTORY : "історія цін"
+    WORKER |o--o{ PRODUCT_PRICE_HISTORY : "змінив ціну"
+
+    CLIENT {
+        int client_id PK
+        varchar client_name
+        varchar last_name
+        varchar email UK
+        varchar phone_number
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at "soft delete"
+    }
+    POSTAL_LOCATION {
+        int location_id PK
+        varchar country
+        varchar city
+        varchar postal_code "UNIQUE з country"
+    }
+    ADDRESS {
+        int address_id PK
+        varchar street
+        int location_id FK
+        int client_id FK
+    }
+    WORKER {
+        int worker_id PK
+        role_name worker_role
+        varchar first_name
+        varchar last_name
+        varchar phone_number UK
+    }
+    CATEGORY {
+        int category_id PK
+        varchar category_name UK
+        varchar description
+    }
+    PRODUCT {
+        int product_id PK
+        text product_name
+        numeric price "CHECK > 0"
+        int quantity "CHECK >= 0"
+        varchar description
+        stock_status_name stock_status
+        boolean is_featured
+        int category_id FK
+    }
+    ORDERS {
+        int order_id PK
+        date order_date
+        numeric order_price
+        status_name status
+        int discount "CHECK 0..100"
+        int version "оптимістичне блокування"
+        int address_id FK
+        int worker_id FK "nullable"
+    }
+    ORDER_ITEM {
+        int order_item_id PK
+        int quantity "CHECK > 0"
+        numeric unit_price "ціна на момент покупки"
+        int order_id FK "UNIQUE з product_id"
+        int product_id FK
+    }
+    PAYMENT {
+        int payment_id PK
+        timestamptz payment_date
+        methods payment_method
+        payment_status_name payment_status
+        numeric price
+        int order_id FK
+    }
+    CARRIER {
+        int carrier_id PK
+        varchar carrier_name UK
+    }
+    SHIPMENT {
+        int shipment_id PK
+        text tracking_number UK
+        varchar shipment_status
+        date shipping_date
+        int carrier_id FK
+        int order_id FK
+        int worker_id FK
+    }
+    REVIEW {
+        int review_id PK
+        int rating "CHECK 1..5"
+        varchar comment
+        timestamptz created_at
+        int product_id FK "UNIQUE з client_id"
+        int client_id FK
+    }
+    PRODUCT_PRICE_HISTORY {
+        int history_id PK
+        numeric old_price
+        numeric new_price
+        timestamptz changed_at
+        int product_id FK
+        int changed_by FK
+    }
