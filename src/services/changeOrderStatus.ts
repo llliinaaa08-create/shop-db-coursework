@@ -15,7 +15,6 @@ export interface ChangeStatusInput {
   expectedVersion?: unknown;
 }
 
-// Зміна статусу замовлення з перевіркою версії (optimistic locking) та оновленням пов'язаних сутностей
 export async function changeOrderStatus(input: ChangeStatusInput) {
   const orderId = parseId(input.orderId, 'orderId');
   const newStatus = parseOrderStatus(input.newStatus);
@@ -51,6 +50,7 @@ export async function changeOrderStatus(input: ChangeStatusInput) {
       managerId = candidate;
     }
 
+    // оптимістичне блокування через version
     const { count } = await tx.orders.updateMany({
       where: { order_id: orderId, version: order.version, status: order.status },
       data: { status: newStatus, worker_id: managerId, version: { increment: 1 } },
@@ -103,28 +103,30 @@ async function applyStatusSideEffects(
   }
 }
 
-// Повертаємо товари зі скасованого замовлення назад на склад
 async function restockItems(tx: Tx, items: { product_id: number; quantity: number }[]) {
   if (items.length === 0) return;
   const ids = items.map((i) => i.product_id).sort((a, b) => a - b);
 
-  // Блокуємо в тому ж порядку product_id, що і в createOrder
-  await tx.$queryRaw`
-    SELECT product_id FROM product
+  // блокуємо в тому ж порядку, що й у createOrder, і одразу беремо актуальні залишки
+  const locked = await tx.$queryRaw<{ product_id: number; quantity: number; stock_status: string }[]>(Prisma.sql`
+    SELECT product_id, quantity, stock_status::text AS stock_status
+    FROM product
     WHERE product_id IN (${Prisma.join(ids)})
     ORDER BY product_id
     FOR UPDATE
-  `;
+  `);
+  const byId = new Map(locked.map((p) => [p.product_id, p]));
 
   for (const item of items) {
+    const product = byId.get(item.product_id);
+    if (!product) continue;
+    // оновлюємо кількість і статус одним запитом, щоб не зламати CHECK-обмеження
     await tx.product.update({
       where: { product_id: item.product_id },
-      data: { quantity: { increment: item.quantity } },
+      data: {
+        quantity: product.quantity + item.quantity,
+        ...(product.stock_status === 'out of stock' ? { stock_status: 'in_stock' } : {}),
+      },
     });
   }
-
-  await tx.product.updateMany({
-    where: { product_id: { in: ids }, stock_status: 'out_of_stock', quantity: { gt: 0 } },
-    data: { stock_status: 'in_stock' },
-  });
 }
