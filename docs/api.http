@@ -1,0 +1,86 @@
+### Приклади запитів (розширення "REST Client" для VS Code або HTTP Client у JetBrains)
+@host = http://localhost:3000
+
+### Перевірка стану
+GET {{host}}/health
+
+### Каталог: смартфони в наявності, від дорогих до дешевих
+GET {{host}}/products?categoryId=1&stockStatus=in_stock&sort=price_desc&page=1&pageSize=5
+
+### Пошук товару
+GET {{host}}/products?search=ноутбук
+
+### Реєстрація клієнта з адресою
+POST {{host}}/clients
+Content-Type: application/json
+
+{
+  "clientName": "Nazar",
+  "lastName": "Moroz",
+  "email": "nazar.moroz@example.com",
+  "phone": "+380991112233",
+  "address": { "street": "Shevchenka 12", "country": "Ukraine", "city": "Kyiv", "postalCode": "01001" }
+}
+
+### Оформлення замовлення (clientId 1 має адресу 1 у seed-даних)
+POST {{host}}/orders
+Content-Type: application/json
+
+{
+  "clientId": 1,
+  "addressId": 1,
+  "paymentMethod": "by_card",
+  "discount": 5,
+  "items": [
+    { "productId": 1, "quantity": 1 },
+    { "productId": 8, "quantity": 2 }
+  ]
+}
+
+### Менеджер бере замовлення в роботу (id замовлення з відповіді вище; менеджери в seed: 2 і 6)
+PATCH {{host}}/orders/31/status
+Content-Type: application/json
+
+{ "status": "processing", "workerId": 2 }
+
+### Скасування замовлення (товари повертаються на склад)
+PATCH {{host}}/orders/31/status
+Content-Type: application/json
+
+{ "status": "cancelled" }
+
+### Видалення скасованого замовлення
+DELETE {{host}}/orders/31
+
+### Зміна ціни з історією
+PATCH {{host}}/products/2/price
+Content-Type: application/json
+
+{ "price": 26999, "workerId": 2 }
+
+### Деактивація клієнта (клієнт 4 не має незавершених замовлень)
+DELETE {{host}}/clients/4
+
+### Замовлення в статусі shipped
+GET {{host}}/orders?status=shipped
+
+### Відправлення Нової Пошти, що доставлені
+GET {{host}}/shipments?status=delivered&carrier=Нова%20Пошта
+
+### Аналітика
+GET {{host}}/analytics/revenue-by-category?minRevenue=5000
+
+###
+GET {{host}}/analytics/top-products?topN=3
+
+###
+GET {{host}}/analytics/customers
+
+###
+GET {{host}}/analytics/monthly-trend
+
+###
+GET {{host}}/analytics/couriers
+
+###
+GET {{host}}/analytics/product-pairs?minPairs=2
